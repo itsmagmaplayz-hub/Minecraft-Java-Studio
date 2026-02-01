@@ -1,0 +1,13 @@
+.editor {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+}
+
+.middle-panel button.secondary {
+    background:#2196F3;
+}
+
+.right-panel button.third {
+    background: #2196F3;
+}

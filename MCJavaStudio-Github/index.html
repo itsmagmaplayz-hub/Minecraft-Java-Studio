@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<link rel="stylesheet" href="ui.css">
+<script src="app.js"></script>
+<head>
+<meta charset="UTF-8">
+<title>Minecraft Java Studio+</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+<style>
+body {
+  background:#121212;
+  color:#fff;
+  font-family:Arial;
+}
+input, textarea, select, button {
+  width:100%;
+  margin:6px 0;
+  padding:8px;
+}
+button {
+  background:#4CAF50;
+  border:none;
+  font-weight:bold;
+  cursor:pointer;
+}
+canvas {
+  image-rendering: pixelated;
+  border:1px solid #555;
+}
+.pixel {
+  width:16px;
+  height:16px;
+}
+</style>
+</head>
+<h5>Not affiliated with Mojang or Microsoft</h5>
+<body>
+<h2><img src="assets/mcstudio_icon.png"></h2>
+
+<div class="box">
+  <label>Project Type</label>
+  <select id="type">
+    <option value="datapack">Data Pack</option>
+    <option value="fabric">Fabric Mod</option>
+    <option value="forge">Forge Mod</option>
+    <option value="quilt">Quilt Mod</option>
+    <option value="resourcepack">Resource Pack</option>
+  </select>
+
+  <label>Project Name</label>
+  <input id="name" placeholder="my_project">
+
+  <label>Namespace / Mod ID</label>
+  <input id="id" placeholder="example">
+
+  <div class="editor">
+    <!-- LEFT: TEXTURE/ARMOR -->
+    <div>
+      <h3>🎨 Texture</h3>
+      <input type="file" id="textureUpload" accept="image/png">
+
+      <p>OR paint (16×16):</p>
+      <canvas id="canvas" width="256" height="256"></canvas>
+      <input type="color" id="color" value="#ffffff">
+      <button onclick="clearCanvas()">Clear Texture</button>
+
+      <h3>🧪 Armor Set</h3>
+
+      <input id="armorMat" placeholder="ruby">
+
+      <label>Durability</label>
+      <input type="number" id="dur">
+
+      <label>Toughness</label>
+      <input type="number" id="tough">
+
+      <label>Knockback Resistance</label>
+      <input type="number" step="0.1" id="kb">
+
+      <label>Helmet</label><input type="number" id="h">
+      <label>Chestplate</label><input type="number" id="c">
+      <label>Leggings</label><input type="number" id="l">
+      <label>Boots</label><input type="number" id="b">
+
+      <button onclick="saveArmor()">Save Armor</button>
+
+    </div>
+
+    <!-- MIDDLE: PROMPT -->
+    <div class="middle-panel">
+      <label>Describe what you want</label>
+      <textarea id="prompt" rows="8"
+        placeholder="Example: add a custom sword with a texture and say hello on load"></textarea>
+
+      <button class="secondary" onclick="addPrompt()">➕ Add to project</button>
+      
+      <h3>🧱 Block Face</h3>
+        <select id="face">
+          <option value="top">Top</option>
+          <option value="bottom">Bottom</option>
+          <option value="side">Side</option>
+        </select>
+
+      <h3>🖼 Preview</h3>
+      <div id="preview" style="display:flex;gap:10px;"></div>
+    </div>
+
+    <!-- RIGHT: STRUCTURE/BIOME -->
+    <div class="right-panel">
+      <label>Structure Preview</label>
+      <canvas id="struct" width="224" height="224"></canvas>
+      <select id="blockSel">
+        <option value="minecraft:stone">Stone</option>
+        <option value="minecraft:air">Air</option>
+      </select>
+
+      <h3>🌿 Biome Editor</h3>
+
+      <input id="biomeName" placeholder="ruby_biome">
+
+      <label>Temperature</label>
+      <input type="range" min="0" max="2" step="0.01" id="temp">
+
+      <label>Downfall</label>
+      <input type="range" min="0" max="1" step="0.01" id="rain">
+
+      <label>Sky Color</label>
+      <input type="color" id="sky">
+
+      <label>Fog Color</label>
+      <input type="color" id="fog">
+
+      <label>Water Color</label>
+      <input type="color" id="water">
+
+      <button onclick="saveBiome()">Save Biome</button>
+
+    </div>
+  </div>
+
+  <hr>
+
+  <button onclick="exportProject()">📦 Export</button>
+
+  <footer>Not affiliated with Mojang or Microsoft</footer>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+let drawing = false;
+
+canvas.addEventListener("mousedown", () => drawing = true);
+canvas.addEventListener("mouseup", () => drawing = false);
+canvas.addEventListener("mousemove", drawPixel);
+
+function drawPixel(e) {
+  if (!drawing) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((e.clientX - rect.left) / 16);
+  const y = Math.floor((e.clientY - rect.top) / 16);
+  ctx.fillStyle = document.getElementById("color").value;
+  ctx.fillRect(x*16, y*16, 16, 16);
+}
+
+function clearCanvas() {
+  ctx.clearRect(0,0,256,256);
+}
+
+function getCanvasPNG() {
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+
+function generate() {
+  const zip = new JSZip();
+  const type = typeEl.value = document.getElementById("type").value;
+  const name = document.getElementById("name").value || "my_project";
+  const id = document.getElementById("id").value || "example";
+  const prompt = document.getElementById("prompt").value.toLowerCase();
+
+  const wantsItem = prompt.includes("item");
+  const wantsHello = prompt.includes("hello") || prompt.includes("say");
+  const wantsLog = prompt.includes("log");
+
+  /* ---- DATA PACK ---- */
+  if (type === "datapack") {
+    zip.file("pack.mcmeta", JSON.stringify({
+      pack:{pack_format:15,description:"Generated via prompt"}
+    },null,2));
+
+    let funcText = "";
+    if (wantsHello) funcText += "say Hello from datapack!\n";
+
+    zip.folder(`data/${id}/functions`)
+      .file("main.mcfunction", funcText || "say Generated function");
+
+    zip.folder("data/minecraft/tags/functions")
+      .file("load.json", JSON.stringify({
+        values:[`${id}:main`]
+      },null,2));
+  }
+
+  /* ---- FABRIC MOD ---- */
+  if (type === "fabric") {
+    zip.folder("src/main/java/"+id)
+      .file("ExampleMod.java",
+`package ${id};
+
+import net.fabricmc.api.ModInitializer;
+
+public class ExampleMod implements ModInitializer {
+  @Override
+  public void onInitialize() {
+    ${wantsLog ? 'System.out.println("Hello from '+id+'!");' : ''}
+  }
+}`);
+
+    zip.folder("src/main/resources")
+      .file("fabric.mod.json", JSON.stringify({
+        schemaVersion:1,
+        id:id,
+        name:name,
+        version:"1.0.0",
+        entrypoints:{main:[`${id}.ExampleMod`]},
+        depends:{minecraft:"1.20.x"}
+      },null,2));
+  }
+
+  /* ---- RESOURCE PACK / TEXTURE ---- */
+  const texFolder = zip.folder(`assets/${id}/textures/item`);
+
+  const upload = document.getElementById("textureUpload").files[0];
+  if (upload) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      texFolder.file("generated.png", reader.result.split(",")[1], {base64:true});
+      finalize(zip, name);
+    };
+    reader.readAsDataURL(upload);
+  } else {
+    texFolder.file("generated.png", getCanvasPNG(), {base64:true});
+    finalize(zip, name);
+  }
+}
+
+function finalize(zip, name) {
+  zip.file("pack.mcmeta", JSON.stringify({
+    pack:{pack_format:15,description:"Generated Resource Pack"}
+  },null,2));
+
+  zip.generateAsync({type:"blob"}).then(blob=>{
+    saveAs(blob, name+".zip");
+  });
+}
+</script>
+
+</body>
+</html>
